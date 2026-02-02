@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Gaedebowl Bingo</title>
+  <style>
+    :root { --bg:#0b0f19; --ink:#e5e7eb; --muted:#9ca3af; --accent:#22c55e; --accent2:#60a5fa; }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";
+      background: radial-gradient(1200px 600px at 50% -20%, rgba(96,165,250,.35), transparent 55%),
+                  radial-gradient(900px 500px at 20% 10%, rgba(34,197,94,.25), transparent 55%),
+                  var(--bg);
+      color:var(--ink); min-height:100vh; display:flex; align-items:flex-start; justify-content:center; padding:18px;
+    }
+    .wrap{ width:min(980px,100%); }
+    .topbar{
+      display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between;
+      padding:14px 16px; background: rgba(17,24,39,.82); border:1px solid rgba(255,255,255,.08);
+      border-radius:18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); backdrop-filter: blur(10px);
+    }
+    .brand h1{ margin:0; font-size:20px; letter-spacing:.4px; }
+    .brand p{ margin:4px 0 0; color:var(--muted); font-size:13px; }
+    .controls{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+    button, .pill{
+      border:1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.06);
+      color:var(--ink); padding:10px 12px; border-radius:14px; font-weight:600; cursor:pointer;
+    }
+    button:hover{ background: rgba(255,255,255,.10); }
+    .pill{ cursor:default; color:var(--muted); font-weight:700; }
+    .pill strong{ color:var(--ink); }
+    .gridCard{
+      margin-top:14px; padding:16px; background: rgba(17,24,39,.82); border:1px solid rgba(255,255,255,.08);
+      border-radius:18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); backdrop-filter: blur(10px);
+    }
+    .subtitle{ display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin:0 0 12px; }
+    .subtitle .mode{ font-size:15px; font-weight:800; letter-spacing:.3px; }
+    .subtitle .hint{ color:var(--muted); font-size:13px; }
+    .board{ display:grid; grid-template-columns: repeat(5, 1fr); gap:10px; }
+    .cell{
+      min-height:74px; border-radius:16px; padding:10px;
+      background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08);
+      display:flex; align-items:center; justify-content:center; text-align:center;
+      font-weight:700; line-height:1.12; user-select:none; position:relative;
+    }
+    .cell.free{
+      background: linear-gradient(135deg, rgba(34,197,94,.25), rgba(96,165,250,.25));
+      border-color: rgba(255,255,255,.16);
+    }
+    .cell.marked{
+      background: rgba(34,197,94,.22);
+      border-color: rgba(34,197,94,.55);
+      box-shadow: 0 0 0 2px rgba(34,197,94,.12) inset;
+    }
+    .cell.marked::after{ content:"✓"; position:absolute; top:8px; right:10px; font-size:16px; color: var(--accent); }
+    .cell.winning{
+      outline: 3px solid rgba(96,165,250,.65);
+      box-shadow: 0 0 0 2px rgba(96,165,250,.15) inset, 0 0 22px rgba(96,165,250,.22);
+    }
+    .toast{
+      margin-top:12px; padding:12px 14px; border-radius:16px;
+      border:1px solid rgba(255,255,255,.10); background: rgba(0,0,0,.25);
+      color: var(--ink); display:none;
+    }
+    .toast.show{ display:block; }
+    .toast.win{ border-color: rgba(96,165,250,.45); background: rgba(96,165,250,.12); }
+    .footer{ margin-top:14px; color:var(--muted); font-size:12px; text-align:center; }
+    code{ color:#cbd5e1; }
+    @media (max-width:520px){ .cell{ min-height:66px; padding:8px; font-size:12px; border-radius:14px; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <h1>GAEDEBOWL Bingo 🏈</h1>
+        <p>Tap squares as they happen. First to <b>LINE BINGO</b> yells: <b>“GAEDEBOWL!”</b></p>
+      </div>
+      <div class="controls">
+        <span class="pill">Mode: <strong id="modeLabel">—</strong></span>
+        <button id="newCardBtn" type="button">New Card</button>
+        <button id="copyLinkBtn" type="button">Copy Share Link</button>
+        <button id="clearBtn" type="button">Clear Marks</button>
+      </div>
+    </div>
+
+    <div class="gridCard">
+      <div class="subtitle">
+        <div class="mode" id="titleLabel">—</div>
+        <div class="hint">Tip: share your link so your card stays the same.</div>
+      </div>
+      <div class="board" id="board"></div>
+      <div class="toast" id="toast"></div>
+    </div>
+
+    <div class="footer">
+      Use <code>#commercial</code> for Commercial Bingo and <code>#game</code> for Game Bingo.<br/>
+      24 squares + FREE center. Host this file (GitHub Pages / Netlify) and make QR codes to the hosted URL.
+    </div>
+  </div>
+
+<script>
+  // 24 items each. The FREE space is the center of the 5x5 board.
+  const COMMERCIAL_ITEMS = [
+    "Beer commercial",
+    "Car commercial",
+    "Movie trailer",
+    "Celebrity cameo",
+    "Animal appears",
+    "Slow-motion shot",
+    "Baby appears",
+    "Nostalgia throwback",
+    "Emotional music",
+    "Dad joke",
+    "Overly dramatic voiceover",
+    "Talking object",
+    "Awkward humor",
+    "Brand reboot / rebrand",
+    "Sports figure in an ad",
+    "Super Bowl party / food shot",
+    "Product demo explainer",
+    "Unexpected plot twist",
+    "Big dance / musical number",
+    "Celebrity voiceover only",
+    "Acronym-heavy tech ad",
+    "Super serious “cinematic” ad",
+    "Big brand slogan appears",
+    "Ad ends with a surprise joke"
+  ];
+
+  const GAME_ITEMS = [
+    "Touchdown",
+    "Field goal",
+    "Turnover",
+    "Big sack",
+    "Replay review",
+    "Coach yelling",
+    "Crowd shot",
+    "Missed tackle",
+    "Announcer cliché",
+    "Close-up of QB face",
+    "Chain measurement",
+    "Penalty flag thrown",
+    "Celebration dance",
+    "Sideline interview",
+    "Weird camera angle",
+    "Touchdown celebration prop",
+    "Successful 2-point attempt",
+    "Timeout called",
+    "Kickoff touchback",
+    "Long completion (20+ yards)",
+    "Red zone trip",
+    "Rushing TD",
+    "Pass interference call",
+    "QB scramble / run"
+  ];
+
+  function xmur3(str){ let h=1779033703^str.length; for(let i=0;i<str.length;i++){ h=Math.imul(h^str.charCodeAt(i),3432918353); h=(h<<13)|(h>>>19);} return function(){ h=Math.imul(h^(h>>>16),2246822507); h=Math.imul(h^(h>>>13),3266489909); return (h^=h>>>16)>>>0; }; }
+  function mulberry32(a){ return function(){ let t=(a+=0x6D2B79F5); t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }; }
+  function shuffle(arr, rand){ const a=arr.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(rand()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+  function getMode(){ const h=(location.hash||"").toLowerCase(); return h.includes("commercial") ? "commercial" : "game"; }
+  function modeTitle(mode){ return mode==="commercial" ? "Commercial Bingo 📺" : "Game Bingo 🏈"; }
+  function modeItems(mode){ return mode==="commercial" ? COMMERCIAL_ITEMS : GAME_ITEMS; }
+
+  function makeSeed(){ return (Date.now().toString(36)+Math.random().toString(36).slice(2,8)).toUpperCase(); }
+  function getParams(){ return new URL(location.href).searchParams; }
+  function setParam(k,v){ const url=new URL(location.href); url.searchParams.set(k,v); history.replaceState(null,"",url.toString()); }
+
+  const boardEl=document.getElementById("board");
+  const toastEl=document.getElementById("toast");
+  const modeLabel=document.getElementById("modeLabel");
+  const titleLabel=document.getElementById("titleLabel");
+
+  function storageKey(mode, seed){ return `gaedebowl:${mode}:${seed}:marks`; }
+  function loadMarks(mode, seed){
+    try{ const raw=localStorage.getItem(storageKey(mode,seed)); if(!raw) return []; const arr=JSON.parse(raw); return Array.isArray(arr)?arr:[]; }catch{return [];}
+  }
+  function saveMarks(mode, seed){
+    const marked=[...boardEl.querySelectorAll(".cell.marked")].map(el=>Number(el.dataset.idx)).filter(i=>i!==12);
+    localStorage.setItem(storageKey(mode,seed), JSON.stringify(marked));
+  }
+  function clearMarks(mode, seed){ localStorage.removeItem(storageKey(mode,seed)); }
+
+  function getMarkedSet(){
+    const set=new Set([12]);
+    [...boardEl.querySelectorAll(".cell.marked")].forEach(el=>set.add(Number(el.dataset.idx)));
+    return set;
+  }
+
+  function evaluateBingo(){
+    boardEl.querySelectorAll(".cell").forEach(el=>el.classList.remove("winning"));
+    const marked=getMarkedSet();
+    const lines=[];
+
+    for(let r=0;r<5;r++){
+      const idxs=[0,1,2,3,4].map(c=>r*5+c);
+      if(idxs.every(i=>marked.has(i))) lines.push(idxs);
+    }
+    for(let c=0;c<5;c++){
+      const idxs=[0,1,2,3,4].map(r=>r*5+c);
+      if(idxs.every(i=>marked.has(i))) lines.push(idxs);
+    }
+    const d1=[0,6,12,18,24], d2=[4,8,12,16,20];
+    if(d1.every(i=>marked.has(i))) lines.push(d1);
+    if(d2.every(i=>marked.has(i))) lines.push(d2);
+
+    if(lines.length){
+      lines[0].forEach(i=>{
+        const el=boardEl.querySelector(`.cell[data-idx="${i}"]`);
+        if(el) el.classList.add("winning");
+      });
+      toastEl.textContent="BINGO! Yell: “GAEDEBOWL!” 🏆";
+      toastEl.className="toast show win";
+    } else {
+      toastEl.textContent="Playing: mark squares as they happen.";
+      toastEl.className="toast show";
+    }
+  }
+
+  function buildBoard(mode, seed){
+    toastEl.className="toast"; toastEl.textContent="";
+    boardEl.innerHTML="";
+    modeLabel.textContent = mode==="commercial" ? "Commercial" : "Game";
+    titleLabel.textContent = modeTitle(mode);
+
+    const seedHash = xmur3(`${mode}:${seed}`)();
+    const rand = mulberry32(seedHash);
+    const items = shuffle(modeItems(mode), rand); // 24 items
+
+    const marks = loadMarks(mode, seed);
+    let k=0;
+    for(let i=0;i<25;i++){
+      const div=document.createElement("div");
+      div.className="cell";
+      div.dataset.idx=i;
+
+      if(i===12){
+        div.textContent="FREE";
+        div.classList.add("free","marked");
+      } else {
+        div.textContent=items[k++];
+        if(marks.includes(i)) div.classList.add("marked");
+        div.addEventListener("click", ()=>{
+          div.classList.toggle("marked");
+          saveMarks(mode, seed);
+          evaluateBingo();
+        });
+      }
+      boardEl.appendChild(div);
+    }
+    evaluateBingo();
+  }
+
+  document.getElementById("newCardBtn").addEventListener("click", ()=>{
+    const mode=getMode();
+    const seed=makeSeed();
+    setParam("seed",seed);
+    buildBoard(mode,seed);
+  });
+
+  document.getElementById("clearBtn").addEventListener("click", ()=>{
+    const mode=getMode();
+    const seed=(getParams().get("seed")||"DEFAULT").toUpperCase();
+    clearMarks(mode,seed);
+    buildBoard(mode,seed);
+  });
+
+  document.getElementById("copyLinkBtn").addEventListener("click", async ()=>{
+    try{
+      await navigator.clipboard.writeText(location.href);
+      toastEl.textContent="Link copied! Share it to keep your exact card.";
+      toastEl.className="toast show";
+    } catch {
+      toastEl.textContent="Copy failed—just screenshot your URL bar.";
+      toastEl.className="toast show";
+    }
+  });
+
+  window.addEventListener("hashchange", ()=>{
+    const mode=getMode();
+    const seed=(getParams().get("seed")||makeSeed()).toUpperCase();
+    setParam("seed",seed);
+    buildBoard(mode,seed);
+  });
+
+  (function init(){
+    const mode=getMode();
+    const seed=(getParams().get("seed")||makeSeed()).toUpperCase();
+    setParam("seed",seed);
+    buildBoard(mode,seed);
+  })();
+</script>
+</body>
+</html>
